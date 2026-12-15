@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FIREGUARD | Safety Operations</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
+<style>
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#f3f6fa;color:#172033}
+aside{position:fixed;inset:0 auto 0 0;width:255px;background:#172033;color:#aab4c6;overflow:auto}
+.brand{display:flex;gap:10px;padding:20px 14px;border-bottom:1px solid #2a3550;color:#fff}
+.logo{background:#f06c34;border-radius:10px;padding:8px 12px;font-size:1.3rem}
+aside a{display:flex;gap:14px;padding:13px 18px;margin:3px 8px;border-radius:8px;border-left:3px solid transparent;color:#aab4c6;text-decoration:none;font-weight:600}
+aside a.on{background:#3a2e35;border-color:#f06c34;color:#fff}
+.wrap{margin-left:255px}
+header{display:flex;justify-content:space-between;align-items:center;background:#fff;padding:14px 30px;border-bottom:1px solid #e2e8f0}
+main{padding:30px}
+.box{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;margin-bottom:18px;box-shadow:0 3px 12px #1720330a}
+.num{font-size:2rem;font-weight:700}
+.btn-o{background:#f06c34;color:#fff;font-weight:600}.btn-o:hover{background:#d95a25;color:#fff}
+.ico{float:right;background:#fff0ea;color:#f06c34;border-radius:8px;padding:8px 14px}
+th{font-size:.75rem;text-transform:uppercase;color:#7b869b!important}
+td{vertical-align:middle;padding-block:16px!important}
+#map{height:520px}
+body.auth aside,body.auth header{display:none}body.auth .wrap{margin:0 auto;max-width:460px}
+@media(max-width:800px){aside{position:static;width:auto}.wrap{margin:0}main,header{padding:16px}}
+</style>
+</head>
+<body>
+<aside><div class="brand"><span class="logo"><i class="bi bi-shield-check"></i></span><div><b>FIREGUARD</b><br><small>Safety Operations</small></div></div><nav id="menu" class="py-2"></nav></aside>
+<div class="wrap">
+<header><div><h5 class="m-0 fw-bold" id="title"></h5><small class="text-secondary" id="sub"></small></div><div class="d-flex align-items-center gap-3"><small class="text-secondary d-none d-md-inline"><span class="text-success">●</span> Operations workspace &nbsp;<span id="clock"></span></small><a href="#alerts" class="btn btn-light border rounded-circle position-relative" aria-label="Alerts"><i class="bi bi-bell"></i><span class="badge bg-danger position-absolute top-0 start-100 translate-middle" id="bell"></span></a></div></header>
+<main id="view"></main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const seed=[['Aster Industrial Works','Food Processing','Sanand GIDC',49,9,22.99,72.38],['Summit Manufacturing Unit','Chemical Works','Taloja MIDC',91.2,20,19.07,73.11],['Bluepeak Process Plant','Metal Fabrication','Peenya Industrial Area',66.2,11,13.03,77.52],['Cedar Materials Factory','Packaging Plant','Sriperumbudur SIPCOT',101.2,24,12.97,79.94],['Pioneer Production Works','Energy Storage','Genome Valley',55,12,17.64,78.60],['Meridian Engineering Plant','Textile Manufacturing','Noida Phase II',98.5,18,28.53,77.41],['Atlas Industrial Works','Industrial Logistics','Manesar',52,8,28.36,76.94],['Evergreen Manufacturing Unit','Machine Works','Pithampur',78,14,22.61,75.69],['Cobalt Process Plant','Process Plant','Adityapur Industrial Area',102.8,19,22.79,86.16],['Redstone Materials Factory','Materials','Bhilai Industrial Area',100.6,16,21.19,81.35],['Harbour Chemical Unit','Chemical Works','Vizag',95,15,17.69,83.22],['Riverside Works','Engineering','Coimbatore',47,7,11.02,76.96]];
+let sites=load('fg2_sites',seed),inc=load('fg2_inc',[['INC-2048','North Plant','Industrial Fire','Critical','Active','2026-02-20','14:32'],['INC-2047','West Refinery','Gas Flare','High','Monitoring','2026-02-20','12:18'],['INC-2046','South Storage','Industrial Fire','Moderate','Resolved','2026-02-19','09:45'],['INC-2045','East Workshop','Mining Activity','Low','Resolved','2026-02-18','17:06']]);
+const state=t=>t>=85?'Alert':t>=70?'Review':'Normal';
+const color={Alert:'danger',Critical:'danger',Active:'danger',Review:'warning',High:'warning',Monitoring:'warning',Moderate:'primary',Normal:'success',Low:'success',Resolved:'success'};
+const tag=s=>`<span class="badge bg-${color[s]}-subtle text-${color[s]}-emphasis">${s}</span>`;
+const box=(h,c='')=>`<div class="box ${c}">${h}</div>`;
+const opts=a=>a.map(o=>`<option>${esc(o)}</option>`).join('');
+const table=(h,r)=>`<div class="table-responsive"><table class="table mb-0"><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(c=>`<tr>${c.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const count=s=>sites.filter(x=>state(x[3])===s).length;
+const hot=()=>[...sites].sort((a,b)=>b[3]-a[3]);
+const open=()=>inc.filter(i=>i[4]!=='Resolved');
+const reportBtn='<a class="btn btn-o" href="#report">+ Report incident</a>';
+const form=(id,h,b)=>box(`<form id="${id}" class="d-grid gap-3">${h}<button class="btn btn-o">${b}</button></form>`);
+const submit=(id,fn)=>$('#'+id).onsubmit=e=>{e.preventDefault();fn([...new FormData(e.target).values()])};
+const input=(n,p,t='text',x='')=>`<input class="form-control" name="${n}" type="${t}" placeholder="${p}" aria-label="${p}" required ${x}>`;
+const select=(n,a)=>`<select class="form-select" name="${n}">${opts(a)}</select>`;
+
+const P={
+dashboard:['Dashboard','System overview and operational status','grid',()=>`<div class="d-flex justify-content-between flex-wrap gap-2 mb-3"><div><h4 class="fw-bold">Today’s activity</h4><span class="text-secondary">Review incident records and simulated site telemetry.</span></div><div><a class="btn btn-light border me-2" href="#map">Open site map</a>${reportBtn}</div></div><div class="row">${[['Active incidents',inc.filter(i=>i[4]==='Active').length,'exclamation-triangle'],['Registered sites',sites.length,'building'],['Sites needing review',count('Alert')+count('Review'),'thermometer-half'],['Resolved incidents',inc.filter(i=>i[4]==='Resolved').length,'check-circle']].map(([l,n,i])=>`<div class="col-sm-6 col-xl-3">${box(`<i class="bi bi-${i} ico"></i><small class="fw-bold text-secondary">${l}</small><div class="num">${n}</div>`,'h-100')}</div>`).join('')}</div><div class="row mt-3"><div class="col-lg-5">${box('<h6 class="fw-bold mb-3">Site health snapshot</h6><div class="d-flex gap-2 mb-3">'+['Normal','Review','Alert'].map(s=>`<div class="border rounded p-3 flex-fill"><div class="fs-4 fw-bold">${count(s)}</div>${tag(s)}</div>`).join('')+'</div><a href="#facilities" class="btn btn-light border w-100">View all sites and readings</a>')}</div><div class="col-lg-7">${box('<h6 class="fw-bold">Sites needing attention</h6>'+table(['Site','Temp','State'],hot().slice(0,4).map(s=>[`<b>${esc(s[0])}</b><br><small>${esc(s[2])}</small>`,s[3]+'°C',tag(state(s[3]))])))}</div></div>${box('<h6 class="fw-bold">Site map</h6><div id="map"></div>')}`,drawMap],
+
+map:['Live Site Map','Facility locations and active observations','geo-alt',()=>`<div class="d-flex justify-content-between flex-wrap gap-2 mb-3"><div><span class="text-secondary">Satellite fire monitoring · India</span><h4 class="fw-bold">Industrial fire observation map</h4></div><div class="d-flex gap-2 align-items-start flex-wrap"><span class="badge rounded-pill bg-warning-subtle text-warning-emphasis p-3">NASA imagery layers</span><button class="btn btn-light border" id="ref">Refresh site readings</button>${reportBtn}</div></div><div class="row"><div class="col-xl-8">${box(`<div class="d-flex justify-content-between gap-2 mb-2"><div><b>Thermal anomalies and industrial sites</b> <small class="text-secondary">${sites.filter(x=>x[5]).length} local site markers</small></div><button class="btn btn-light border btn-sm" id="all">View all sites</button></div><div id="map"></div><small class="text-secondary">Site markers are illustrative. Satellite detections are not confirmed fires.</small>`)}</div><div class="col-xl-4">${box('<h6 class="fw-bold">Mapped industrial facilities</h6><p class="text-secondary">Load OpenStreetMap industrial features for the visible area. Zoom in to a city or industrial district first.</p><button class="btn btn-light border w-100" id="loadf">Load facilities for map area</button><p class="text-secondary mt-2 mb-0" id="msg">Connects directly to the public OpenStreetMap Overpass service.</p>')}${box('<h6 class="fw-bold">Satellite observations</h6><p class="text-secondary mb-0">Use the map layer control to show NASA VIIRS thermal anomalies. Direct FIRMS data queries are not included because they require a protected API key.</p>')}</div></div>`,()=>{drawMap();
+$('#ref').onclick=()=>{sites.forEach(x=>x[3]=Math.round(Math.min(110,Math.max(35,x[3]+Math.random()*6-3))*10)/10);save('fg2_sites',sites);render()};
+if(!mapRef)return;
+$('#all').onclick=()=>mapRef.fitBounds(sites.filter(x=>x[5]).map(x=>[x[5],x[6]]),{padding:[30,30]});
+$('#loadf').onclick=async()=>{const msg=$('#msg'),m=mapRef,l=indus;if(m.getZoom()<10){msg.textContent='Zoom in closer (to city level), then try again.';return}
+msg.textContent='Loading…';const x=m.getBounds();
+try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:`[out:json][timeout:25];nwr["landuse"="industrial"](${x.getSouth()},${x.getWest()},${x.getNorth()},${x.getEast()});out center 200;`})});if(!r.ok)throw 0;const list=(await r.json()).elements;l.clearLayers();list.forEach(e=>{const c=e.center||e;L.circleMarker([c.lat,c.lon],{radius:5,color:'#6f42c1'}).bindPopup(esc(e.tags?.name||'Industrial area')).addTo(l)});l.addTo(m);msg.textContent=list.length+' industrial features loaded.'}
+catch{msg.textContent='The service is busy or unreachable. Try again after a minute.'}}}],
+
+report:['Report Incident','Record a new incident','plus-circle',()=>form('f',input('f','Facility')+select('c',['Industrial Fire','Gas Flare','Mining Activity','Other'])+select('s',['Critical','High','Moderate','Low']),'Save report'),()=>submit('f',v=>{const n=new Date();inc.unshift(['INC-'+(Math.max(2044,...inc.map(i=>+i[0].slice(4)))+1),v[0],v[1],v[2],'Active',n.toLocaleDateString('en-CA'),n.toTimeString().slice(0,5)]);save('fg2_inc',inc);location.hash='history'})],
+
+classification:['Source Classification','Identify the fire type','tags',()=>form('f',select('s',['Electrical','Flammable liquid','Gas','Metal','Wood or paper']),'Classify')+'<div id="out"></div>',()=>submit('f',v=>$('#out').innerHTML=box({Electrical:'Cut power. Use CO₂. No water.','Flammable liquid':'Use foam or dry powder. No water jet.',Gas:'Shut off supply if safe, then evacuate.',Metal:'Class D powder only.','Wood or paper':'Water or ABC extinguisher.'}[v[0]]))],
+
+risk:['Risk & Priority','Sites ranked by temperature','speedometer2',()=>box(table(['#','Facility','Temperature','Risk'],hot().map((s,i)=>[i+1,esc(s[0]),s[3]+'°C',tag(state(s[3]))])))],
+
+alerts:['Alert Centre','Open incidents and site alerts','bell',()=>box(table(['Source','Detail','Level'],[...open().map(i=>[esc(i[1]),esc(i[2]),tag(i[3])]),...hot().filter(s=>state(s[3])!=='Normal').map(s=>[esc(s[0]),s[3]+'°C',tag(state(s[3]))])]))],
+
+facilities:['Facilities','Managed industrial facilities','building',()=>`<div class="d-flex justify-content-between mb-3"><div><h5 class="fw-bold">${sites.length} registered facilities</h5><span class="text-secondary">Locations and readings are simulated.</span></div><button class="btn btn-o" id="add">+ Register facility</button></div><div id="new" hidden>${form('f',input('n','Name')+input('t','Type')+input('a','Area')+input('c','Temperature °C','number','step="0.1"')+input('u','Sensor units','number','min="0"'),'Save facility')}</div><div class="row">${sites.map((s,i)=>`<div class="col-md-6 col-xl-3">${box(`<span class="float-end">${tag(state(s[3]))}</span><i class="bi bi-building fs-3 text-warning"></i><h6 class="fw-bold mt-3">${esc(s[0])}</h6><small class="text-secondary">${esc(s[1])} · SITE-${String(i+1).padStart(3,'0')}</small><hr>${[['Area',esc(s[2])],['Temperature',s[3]+'°C'],['Sensor units',s[4]]].map(([a,b])=>`<div class="d-flex justify-content-between gap-2 mb-2"><span>${a}</span><b class="text-end">${b}</b></div>`).join('')}<a class="btn btn-light border w-100" href="#map">Open live map</a>`)}</div>`).join('')}</div>`,()=>{$('#add').onclick=()=>$('#new').hidden=!$('#new').hidden;submit('f',v=>{sites.push([v[0],v[1],v[2],+v[3],+v[4]]);save('fg2_sites',sites);render()})}],
+
+history:['Incident History','Search and manage incident records','clock-history',()=>box(`<div class="row g-2 mb-3"><div class="col-md-4"><input class="form-control f" id="q" placeholder="Search ID, facility or category"></div><div class="col"><select class="form-select f" id="st"><option value="">All statuses</option>${opts(['Active','Monitoring','Resolved'])}</select></div><div class="col"><select class="form-select f" id="sv"><option value="">All severities</option>${opts(['Critical','High','Moderate','Low'])}</select></div><div class="col"><input type="date" class="form-control f" id="from" aria-label="From"></div><div class="col"><input type="date" class="form-control f" id="to" aria-label="To"></div><div class="col-auto"><button class="btn btn-light border" id="clr">Clear</button></div></div><div id="rows"></div>`),()=>{const draw=()=>{const [q,st,sv,a,b]=[...$$('.f')].map(e=>e.value);const l=inc.filter(i=>i.join(' ').toLowerCase().includes(q.toLowerCase())&&(!st||i[4]===st)&&(!sv||i[3]===sv)&&(!a||i[5]>=a)&&(!b||i[5]<=b));$('#rows').innerHTML=`<p class="text-secondary">Showing ${l.length} of ${inc.length} incident records</p>`+table(['ID','Facility','Category','Severity','Status','Date / time','Update status'],l.map(i=>[`<b>${i[0]}</b>`,esc(i[1]),esc(i[2]),tag(i[3]),tag(i[4]),i[5]+'<br><small>'+i[6]+'</small>',`<select class="form-select u" data-id="${i[0]}">${['Active','Monitoring','Resolved'].map(o=>`<option ${o===i[4]?'selected':''}>${o}</option>`).join('')}</select>`]));$$('.u').forEach(s=>s.onchange=()=>{inc.find(i=>i[0]===s.dataset.id)[4]=s.value;save('fg2_inc',inc);draw();bell()})};$$('.f').forEach(e=>e.oninput=draw);$('#clr').onclick=()=>{$$('.f').forEach(e=>e.value='');draw()};draw()}],
+
+reports:['Reports','Export incident records','file-earmark-bar-graph',()=>box(`${inc.length} incidents, ${open().length} open.<br><button class="btn btn-o mt-3" id="csv">Download CSV</button>`),()=>$('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[['ID','Facility','Category','Severity','Status','Date','Time'],...inc].map(r=>r.map(v=>`"${String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n')]));a.download='incidents.csv';a.click()}],
+
+emergency:['Emergency Guide','What to do in a fire','life-preserver',()=>box('<h3 class="fw-bold">Fire: 101 · Emergency: 112</h3><ol><li>Raise the alarm.</li><li>Call for help.</li><li>Use the nearest safe exit, not the lift.</li><li>Stay low under smoke.</li><li>Gather at the assembly point. Do not go back in.</li></ol>')],
+
+settings:['Settings','Workspace preferences','gear',()=>box('<button class="btn btn-outline-secondary me-2" id="out">Sign out</button><button class="btn btn-outline-danger" id="reset">Restore sample data</button>'),()=>{$('#out').onclick=()=>{save('fg2_in',false);location.hash='login'};$('#reset').onclick=()=>{if(confirm('Replace your data with the samples?')){localStorage.removeItem('fg2_inc');localStorage.removeItem('fg2_sites');location.reload()}}}],
+
+login:['Sign in','','',()=>authView('Sign in','Sign in','<a href="#register">Create account</a> · <a href="#reset">Forgot password?</a>'),()=>submit('f',async v=>{const u=load('fg2_users',{});u[v[0]]&&u[v[0]]===await hash(v[1])?enter():alert('Wrong email or password. New here? Use Create account.')})],
+register:['Create account','','',()=>authView('Create account','Create account','<a href="#login">Back to sign in</a>'),()=>submit('f',async v=>{const u=load('fg2_users',{});if(u[v[0]])return alert('This email already has an account. Sign in instead.');u[v[0]]=await hash(v[1]);save('fg2_users',u);enter()})],
+reset:['Reset password','','',()=>authView('Reset password','Save new password','<a href="#login">Back to sign in</a>'),()=>submit('f',async v=>{const u=load('fg2_users',{});if(!u[v[0]])return alert('No account for this email.');u[v[0]]=await hash(v[1]);save('fg2_users',u);location.hash='login'})]
+};
+const AUTH=['login','register','reset'];
+const hash=async t=>window.crypto?.subtle?[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].join('.'):btoa(encodeURIComponent(t));
+const enter=()=>{save('fg2_in',true);location.hash='dashboard'};
+const authView=(h,b,l)=>`<h3 class="fw-bold text-center my-4">FIREGUARD</h3><h5>${h}</h5>`+form('f',input('e','Email','email')+input('p','Password (6+ characters)','password','minlength="6"'),b)+`<p>${l}</p><small>Demo only, saved in this browser. Do not use a real password.</small>`;
+let mapRef,indus;
+function drawMap(){
+mapRef=null;
+if(!window.L){$('#map').textContent='Map could not load. Check your internet connection and open this file in Chrome or Edge.';return}
+(()=>{
+const m=mapRef=L.map('map').setView([21,79],5),tile=u=>L.tileLayer(u,{attribution:'© OpenStreetMap, NASA GIBS'}),day=new Date(Date.now()-864e5).toISOString().slice(0,10);
+const street=(location.protocol==='file:'?L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri'}):tile('https://tile.openstreetmap.org/{z}/{x}/{y}.png')).addTo(m),sat=L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${day}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,{maxNativeZoom:9});
+const heat=L.tileLayer.wms('https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi',{layers:'VIIRS_SNPP_Thermal_Anomalies_375m_All',format:'image/png',transparent:true,time:day}).addTo(m);
+const marks=L.layerGroup(sites.filter(s=>s[5]).map(s=>L.circleMarker([s[5],s[6]],{radius:9,color:'#fff',fillOpacity:1,fillColor:state(s[3])==='Alert'?'#dc3545':state(s[3])==='Review'?'#d99000':'#198754'}).bindPopup(`<b>${esc(s[0])}</b><br>${s[3]}°C`))).addTo(m);
+indus=L.layerGroup();const land=L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual/default/2024-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',{maxNativeZoom:8,opacity:.6});
+L.control.layers({'Streets':street,'NASA MODIS satellite':sat},{'NASA VIIRS thermal anomalies':heat,'NASA MODIS land cover (2024)':land,'Illustrative industrial site markers':marks,'OpenStreetMap industrial features':indus},{collapsed:false}).addTo(m)})();
+}
+const bell=()=>$('#bell').textContent=open().length;
+function render(){
+let k=location.hash.slice(1);if(!P[k])k='dashboard';if(!load('fg2_in',false)&&!AUTH.includes(k))k='login';
+const [t,s,,h,init]=P[k];document.body.classList.toggle('auth',AUTH.includes(k));
+$('#title').textContent=t;$('#sub').textContent=s;
+$('#menu').innerHTML=['dashboard','map','report','classification','risk','alerts','facilities','history','reports','emergency','settings'].map(x=>`<a href="#${x}" class="${x===k?'on':''}"><i class="bi bi-${P[x][2]}"></i>${P[x][0]}</a>`).join('');
+$('#view').innerHTML=h();bell();$('#clock').textContent=new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
+if(init)try{init()}catch(e){console.error(e)}
+}
+addEventListener('hashchange',render);render();
+</script>
+</body>
+</html>
